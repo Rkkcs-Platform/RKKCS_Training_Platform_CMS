@@ -239,7 +239,15 @@ onMounted(() => {
               @click="handleSelect(item)"
             >
               <div class="flex items-center justify-between gap-2">
-                <p class="font-semibold">{{ item.user.name }}</p>
+                <div class="flex items-center gap-2">
+                  <p class="font-semibold">{{ item.user.name }}</p>
+                  <Badge
+                    variant="outline"
+                    :class="item.batchType === 'supplement' ? 'border-sky-200 bg-sky-50 text-sky-700' : ''"
+                  >
+                    {{ item.batchType === 'supplement' ? 'Bổ sung' : 'Đợt chính' }}
+                  </Badge>
+                </div>
                 <Badge :variant="item.status === 'completed' ? 'default' : 'secondary'">
                   {{ item.status === 'completed' ? 'Xong' : 'Đang làm' }}
                 </Badge>
@@ -259,6 +267,7 @@ onMounted(() => {
                   <TableHead>User</TableHead>
                   <TableHead>Email</TableHead>
                   <TableHead>Ngày</TableHead>
+                  <TableHead>Đợt</TableHead>
                   <TableHead>Đúng</TableHead>
                   <TableHead>Sai</TableHead>
                   <TableHead>Trạng thái</TableHead>
@@ -279,6 +288,14 @@ onMounted(() => {
                   <TableCell class="font-medium">{{ item.user.name }}</TableCell>
                   <TableCell>{{ item.user.email }}</TableCell>
                   <TableCell>{{ formatDisplayDate(item.date) }}</TableCell>
+                  <TableCell>
+                    <Badge
+                      variant="outline"
+                      :class="item.batchType === 'supplement' ? 'border-sky-200 bg-sky-50 text-sky-700' : ''"
+                    >
+                      {{ item.batchType === 'supplement' ? 'Bổ sung' : 'Đợt chính' }}
+                    </Badge>
+                  </TableCell>
                   <TableCell>{{ item.correct }}</TableCell>
                   <TableCell>{{ item.wrong }}</TableCell>
                   <TableCell>
