@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 import {
+  type ChallengeBatchType,
   exportChallengeCodesByDate,
   fetchChallengeByDate,
   generateChallenge,
@@ -53,6 +54,8 @@ const challenge = ref<AdminChallengeDetail | null>(null)
 const notFound = ref(false)
 const shops = ref<ShopItem[]>([])
 const selectedShopId = ref('')
+const selectedBatchType = ref<ChallengeBatchType>('daily')
+const customCodeCount = ref<number | ''>('')
 
 const selectedShop = computed(() =>
   shops.value.find((shop) => shop.id === selectedShopId.value),
@@ -75,15 +78,21 @@ async function loadChallenge() {
   notFound.value = false
 
   try {
-    const data = await fetchChallengeByDate(today, selectedShopId.value)
+    const data = await fetchChallengeByDate(
+      today,
+      selectedShopId.value,
+      selectedBatchType.value,
+    )
 
     if ('exists' in data && data.exists === false) {
       challenge.value = null
       notFound.value = true
+      customCodeCount.value = ''
       return
     }
 
     challenge.value = data as AdminChallengeDetail
+    customCodeCount.value = challenge.value.totalCodes
   } catch {
     showChallengeLoadFailed()
   } finally {
@@ -100,6 +109,7 @@ async function handleExport() {
     const { blob, filename } = await exportChallengeCodesByDate(
       today,
       selectedShopId.value,
+      selectedBatchType.value,
     )
     downloadBlob(blob, filename)
     showChallengeExportSuccess()
@@ -125,12 +135,18 @@ async function handleGenerate() {
         return
       }
 
-      challenge.value = await regenerateChallenge(challenge.value.id)
+      challenge.value = await regenerateChallenge(
+        challenge.value.id,
+        customCodeCount.value ? { codeCount: Number(customCodeCount.value) } : undefined,
+      )
+      customCodeCount.value = challenge.value.totalCodes
       showSuccess(TOAST_MESSAGES.challenge.regenerateSuccess)
     } else {
       challenge.value = await generateChallenge({
         date: today,
         shopId: selectedShopId.value,
+        batchType: selectedBatchType.value,
+        ...(customCodeCount.value ? { codeCount: Number(customCodeCount.value) } : {}),
       })
       notFound.value = false
       showSuccess(TOAST_MESSAGES.challenge.generateSuccess)
@@ -178,7 +194,7 @@ async function handleReprocess() {
   }
 }
 
-watch(selectedShopId, () => {
+watch([selectedShopId, selectedBatchType], () => {
   void loadChallenge()
 })
 
@@ -223,6 +239,33 @@ onMounted(async () => {
       </CardHeader>
 
       <CardContent class="space-y-4">
+        <div class="inline-flex rounded-lg border bg-muted/40 p-1">
+          <button
+            type="button"
+            :class="[
+              'rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors',
+              selectedBatchType === 'daily'
+                ? 'bg-background text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
+            @click="selectedBatchType = 'daily'"
+          >
+            Đợt chính (Sáng)
+          </button>
+          <button
+            type="button"
+            :class="[
+              'rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors',
+              selectedBatchType === 'supplement'
+                ? 'bg-background text-sky-700 shadow-xs'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
+            @click="selectedBatchType = 'supplement'"
+          >
+            Đợt bổ sung
+          </button>
+        </div>
+
         <div class="space-y-2">
           <label class="text-sm font-medium" for="shop-select">Cửa hàng</label>
           <select
@@ -249,13 +292,34 @@ onMounted(async () => {
           class="rounded-xl border border-dashed p-8 text-center"
         >
           <p class="text-muted-foreground">
-            {{ TOAST_MESSAGES.challenge.notFound }}
+            {{
+              selectedBatchType === 'supplement'
+                ? 'Chưa có phiếu bổ sung cho hôm nay'
+                : TOAST_MESSAGES.challenge.notFound
+            }}
             <span v-if="selectedShop"> ({{ selectedShop.shopCode }})</span>
           </p>
-          <Button class="mt-4" :disabled="isGenerating" @click="handleGenerate">
-            <Sparkles class="size-4" />
-            {{ isGenerating ? 'Đang tạo...' : 'Tạo phiếu hôm nay' }}
-          </Button>
+          <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <input
+              v-if="selectedBatchType === 'supplement'"
+              v-model.number="customCodeCount"
+              type="number"
+              min="1"
+              max="100"
+              placeholder="Số mã (mặc định)"
+              class="h-10 w-40 rounded-lg border border-input bg-background px-3 text-sm"
+            >
+            <Button :disabled="isGenerating" @click="handleGenerate">
+              <Sparkles class="size-4" />
+              {{
+                isGenerating
+                  ? 'Đang tạo...'
+                  : selectedBatchType === 'supplement'
+                    ? 'Tạo phiếu bổ sung'
+                    : 'Tạo phiếu hôm nay'
+              }}
+            </Button>
+          </div>
         </div>
 
         <template v-else-if="challenge">
@@ -313,7 +377,22 @@ onMounted(async () => {
           Tạo lại phiếu, khóa phiếu, hoặc tạo lại đơn. Không cần khi chỉ in mã cho nhân viên.
         </CardDescription>
       </CardHeader>
-      <CardContent class="flex flex-wrap gap-2">
+      <CardContent class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-2">
+          <label class="text-xs font-medium text-muted-foreground" for="regenerate-count">
+            Số lượng mã
+          </label>
+          <input
+            id="regenerate-count"
+            v-model.number="customCodeCount"
+            type="number"
+            min="1"
+            max="100"
+            :disabled="isGenerating || challenge?.status === 'locked'"
+            placeholder="Số mã"
+            class="h-9 w-24 rounded-lg border border-input bg-background px-2.5 text-sm"
+          >
+        </div>
         <Button
           variant="outline"
           :disabled="isGenerating || challenge?.status === 'locked'"

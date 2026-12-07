@@ -10,6 +10,7 @@ export interface SubmissionUserSummary {
 export interface AdminSubmissionItem {
   id: string
   date: string
+  batchType?: 'daily' | 'supplement'
   user: SubmissionUserSummary
   submitted: number
   correct: number

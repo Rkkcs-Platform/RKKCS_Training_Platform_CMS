@@ -88,6 +88,12 @@ const handleUpdateSetting = async () => {
       codeLength: Number(setting.value.codeLength),
       isAutoRandomCodeCount: setting.value.isAutoRandomCodeCount,
       generateTime: setting.value.generateTime ?? '03:00',
+      supplementEnabled: Boolean(setting.value.supplementEnabled),
+      supplementCodeCount: Number(setting.value.supplementCodeCount ?? 10),
+      supplementGenerateTime: setting.value.supplementGenerateTime ?? '14:00',
+      supplementIsAutoRandomCodeCount: Boolean(
+        setting.value.supplementIsAutoRandomCodeCount,
+      ),
     })
     showSettingUpdateSuccess()
   } catch (error) {
@@ -345,6 +351,55 @@ onMounted(async () => {
               Auto random số lượng mã (6–20), bỏ qua giá trị ở trên
             </label>
           </div>
+
+          <div class="space-y-4 rounded-xl border bg-muted/20 p-4">
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <p class="text-sm font-semibold">Tự động sinh mã bổ sung (Cron)</p>
+                <p class="text-xs text-muted-foreground">
+                  Tự động tạo đợt bổ sung hàng ngày (tránh trùng mã đợt sáng).
+                </p>
+              </div>
+              <Switch
+                :model-value="Boolean(setting.supplementEnabled)"
+                @update:model-value="(val: boolean) => { setting.supplementEnabled = val }"
+              />
+            </div>
+
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium" for="supplementGenerateTime">Giờ chạy Cron bổ sung</label>
+                <Input
+                  id="supplementGenerateTime"
+                  v-model="setting.supplementGenerateTime"
+                  type="time"
+                  class="h-10"
+                />
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium" for="supplementCodeCount">Số mã bổ sung</label>
+                <Input
+                  id="supplementCodeCount"
+                  v-model.number="setting.supplementCodeCount"
+                  :disabled="Boolean(setting.supplementIsAutoRandomCodeCount)"
+                  type="number"
+                  min="1"
+                  class="h-10"
+                />
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <Checkbox
+                id="supplement-auto-random"
+                v-model="setting.supplementIsAutoRandomCodeCount"
+              />
+              <label class="text-xs font-medium" for="supplement-auto-random">
+                Auto random số lượng mã bổ sung (6–20)
+              </label>
+            </div>
+          </div>
+
           <Button type="submit" class="h-11 w-full sm:w-auto" :disabled="isSaving">
             {{ isSaving ? 'Đang lưu...' : 'Lưu cài đặt' }}
           </Button>
