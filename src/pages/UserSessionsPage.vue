@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import {
   AlertTriangle,
   ArrowDownUp,
@@ -45,7 +45,9 @@ import {
   type DailyUserSessionSummary,
   fetchDailyUserSessions,
   fetchUserDayTimeline,
+  type GpsPermissionStatus,
   type RequestLocationInfo,
+  type SessionLocationBadge,
   type UserDayTimelineResponse,
   type UserSessionTimelineItem,
 } from '@/services/user-session.service'
@@ -63,6 +65,45 @@ const activeCategory = ref<'all' | 'action' | 'navigate' | 'query'>('all')
 const timelineKeyword = ref('')
 const newestFirst = ref(false)
 const expandedLogIds = ref<Record<string, boolean>>({})
+const detailSectionRef = ref<HTMLElement | null>(null)
+
+function cleanLocationLabel(label?: string): string {
+  if (!label) return ''
+  return label.replace(/^(?:IP:\s*)+/i, '').trim()
+}
+
+function getSessionLocationBadges(item: DailyUserSessionSummary): SessionLocationBadge[] {
+  if (item.locationBadges?.length) {
+    return item.locationBadges.map((b) => ({
+      source: b.source,
+      label: cleanLocationLabel(b.label),
+    }))
+  }
+  return (item.locations ?? [])
+    .map((loc) => cleanLocationLabel(loc))
+    .filter(Boolean)
+    .map((label) => ({
+      source: /^\d{1,3}(?:\.\d{1,3}){3}$/.test(label) ? 'ip' : item.hasGps ? 'gps' : 'ip',
+      label,
+    }))
+}
+
+function formatGpsStatusVi(perm?: GpsPermissionStatus): string {
+  switch (perm) {
+    case 'granted':
+      return 'Đã cấp GPS'
+    case 'denied':
+      return 'Từ chối quyền GPS'
+    case 'unavailable':
+      return 'Thiết bị tắt Vị trí'
+    case 'timeout':
+      return 'Quá thời gian chờ GPS'
+    case 'prompt':
+      return 'Chưa xác nhận GPS'
+    default:
+      return ''
+  }
+}
 
 const selectedKey = computed(() =>
   selectedSession.value
@@ -181,6 +222,12 @@ async function handleSelectSession(item: DailyUserSessionSummary) {
   timelineKeyword.value = ''
   expandedLogIds.value = {}
 
+  void nextTick(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      detailSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  })
+
   try {
     timeline.value = await fetchUserDayTimeline(item.userId, {
       date: item.date,
@@ -249,25 +296,25 @@ onMounted(() => {
 <template>
   <div class="space-y-5">
     <Card>
-      <CardHeader class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <CardTitle>Quản lý phiên làm việc</CardTitle>
-          <CardDescription>
-            Theo dõi toàn bộ hoạt động, router truy cập, thông số trình duyệt, vị trí (IP / GPS) và mọi request của user theo từng ngày.
+      <CardHeader class="flex flex-row items-start justify-between gap-2 pb-3 sm:pb-6">
+        <div class="min-w-0">
+          <CardTitle class="text-base sm:text-lg">Quản lý phiên làm việc</CardTitle>
+          <CardDescription class="mt-0.5 text-xs sm:text-sm">
+            Theo dõi hoạt động, router, thiết bị, vị trí (IP / GPS) và request của user theo ngày.
           </CardDescription>
         </div>
-        <Button variant="outline" size="sm" :disabled="isLoadingList" @click="loadSessions">
-          <RefreshCw class="size-4" :class="cn(isLoadingList && 'animate-spin')" />
-          Tải lại
+        <Button variant="outline" size="sm" class="shrink-0" :disabled="isLoadingList" @click="loadSessions">
+          <RefreshCw class="size-3.5 sm:size-4" :class="cn(isLoadingList && 'animate-spin')" />
+          <span class="hidden sm:inline">Tải lại</span>
         </Button>
       </CardHeader>
 
-      <CardContent class="space-y-4">
+      <CardContent class="space-y-3.5 sm:space-y-4">
         <form
-          class="flex flex-col gap-3 sm:flex-row sm:items-end"
+          class="flex flex-col gap-2.5 sm:flex-row sm:items-end"
           @submit.prevent="loadSessions"
         >
-          <div class="space-y-1.5">
+          <div class="space-y-1">
             <label class="text-xs font-medium text-muted-foreground" for="session-date">
               Ngày làm việc
             </label>
@@ -276,14 +323,14 @@ onMounted(() => {
                 id="session-date"
                 v-model="filterDate"
                 type="date"
-                class="h-10 w-44"
+                class="h-9 flex-1 sm:h-10 sm:w-44 sm:flex-none"
               />
               <Button
                 v-if="filterDate"
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                class="h-10 px-2.5 text-xs"
+                class="h-9 shrink-0 px-2.5 text-xs sm:h-10"
                 @click="clearDateFilter"
               >
                 Tất cả ngày
@@ -291,9 +338,9 @@ onMounted(() => {
               <Button
                 v-else
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                class="h-10 px-2.5 text-xs"
+                class="h-9 shrink-0 px-2.5 text-xs sm:h-10"
                 @click="setTodayFilter"
               >
                 Hôm nay
@@ -301,32 +348,34 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="min-w-0 flex-1 space-y-1.5">
+          <div class="min-w-0 flex-1 space-y-1">
             <label class="text-xs font-medium text-muted-foreground" for="session-account">
               Tài khoản / Nhân viên
             </label>
-            <div class="relative">
-              <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                id="session-account"
-                v-model="searchAccount"
-                placeholder="Tìm phucnb, họ tên, email, mã nhân viên..."
-                class="h-10 pr-8 pl-9"
-              />
-              <button
-                v-if="searchAccount"
-                type="button"
-                class="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                @click="searchAccount = ''; loadSessions()"
-              >
-                <X class="size-4" />
-              </button>
+            <div class="flex items-center gap-2">
+              <div class="relative min-w-0 flex-1">
+                <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="session-account"
+                  v-model="searchAccount"
+                  placeholder="Tìm phucnb, họ tên, mã NV..."
+                  class="h-9 pr-8 pl-9 text-sm sm:h-10"
+                />
+                <button
+                  v-if="searchAccount"
+                  type="button"
+                  class="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  @click="searchAccount = ''; loadSessions()"
+                >
+                  <X class="size-4" />
+                </button>
+              </div>
+
+              <Button type="submit" class="h-9 shrink-0 px-4 sm:h-10" :disabled="isLoadingList">
+                Lọc
+              </Button>
             </div>
           </div>
-
-          <Button type="submit" class="h-10" :disabled="isLoadingList">
-            Lọc phiên
-          </Button>
         </form>
 
         <div v-if="isLoadingList" class="py-6 text-center text-sm text-muted-foreground">
@@ -395,12 +444,25 @@ onMounted(() => {
                   {{ br }}
                 </span>
                 <span
-                  v-for="loc in item.locations ?? []"
-                  :key="loc"
-                  class="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-0.5 text-xs"
+                  v-for="badge in getSessionLocationBadges(item).slice(0, 2)"
+                  :key="`${badge.source}:${badge.label}`"
+                  :class="
+                    cn(
+                      'inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-xs',
+                      badge.source === 'gps'
+                        ? 'border-teal-200 bg-teal-50/80 text-teal-800'
+                        : 'bg-muted/40 text-foreground',
+                    )
+                  "
                 >
-                  <MapPin class="size-3 text-rose-500" />
-                  {{ item.hasGps ? 'GPS: ' : '' }}{{ loc }}
+                  <MapPin class="size-3 shrink-0" :class="badge.source === 'gps' ? 'text-teal-600' : 'text-rose-500'" />
+                  <span class="truncate">{{ badge.source === 'gps' ? 'GPS: ' : 'IP: ' }}{{ badge.label }}</span>
+                </span>
+                <span
+                  v-if="getSessionLocationBadges(item).length > 2"
+                  class="inline-flex items-center rounded-md border bg-muted/40 px-2 py-0.5 text-[11px] text-muted-foreground"
+                >
+                  +{{ getSessionLocationBadges(item).length - 2 }} vị trí
                 </span>
               </div>
 
@@ -482,22 +544,28 @@ onMounted(() => {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div v-if="item.locations?.length" class="flex flex-wrap gap-1">
+                    <div v-if="getSessionLocationBadges(item).length" class="flex flex-wrap gap-1">
                       <span
-                        v-for="loc in item.locations.slice(0, 2)"
-                        :key="loc"
+                        v-for="badge in getSessionLocationBadges(item).slice(0, 2)"
+                        :key="`${badge.source}:${badge.label}`"
                         :class="
                           cn(
-                            'inline-flex max-w-[200px] items-center gap-1 truncate rounded-md border px-2 py-0.5 text-xs',
-                            item.hasGps
+                            'inline-flex max-w-[210px] items-center gap-1 truncate rounded-md border px-2 py-0.5 text-xs',
+                            badge.source === 'gps'
                               ? 'border-teal-200 bg-teal-50/70 text-teal-800'
                               : 'bg-background text-muted-foreground',
                           )
                         "
-                        :title="loc"
+                        :title="`${badge.source.toUpperCase()}: ${badge.label}`"
                       >
-                        <MapPin class="size-3 shrink-0" :class="item.hasGps ? 'text-teal-600' : 'text-rose-500'" />
-                        <span class="truncate">{{ item.hasGps ? 'GPS: ' : '' }}{{ loc }}</span>
+                        <MapPin class="size-3 shrink-0" :class="badge.source === 'gps' ? 'text-teal-600' : 'text-rose-500'" />
+                        <span class="truncate">{{ badge.source === 'gps' ? 'GPS: ' : 'IP: ' }}{{ badge.label }}</span>
+                      </span>
+                      <span
+                        v-if="getSessionLocationBadges(item).length > 2"
+                        class="inline-flex items-center rounded-md border bg-muted/30 px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                      >
+                        +{{ getSessionLocationBadges(item).length - 2 }}
                       </span>
                     </div>
                     <span v-else class="text-xs text-muted-foreground">—</span>
@@ -528,7 +596,8 @@ onMounted(() => {
     </Card>
 
     <!-- Detailed Session Timeline -->
-    <Card v-if="selectedSession">
+    <div v-if="selectedSession" ref="detailSectionRef" class="scroll-mt-16">
+    <Card>
       <CardHeader class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <CardTitle class="flex flex-wrap items-center gap-2">
@@ -645,13 +714,13 @@ onMounted(() => {
         </div>
 
         <!-- Category tabs & keyword filter -->
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div class="inline-flex flex-wrap gap-1 rounded-lg border bg-muted/40 p-1">
+        <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex max-w-full gap-1 overflow-x-auto rounded-lg border bg-muted/40 p-1">
             <button
               type="button"
               :class="
                 cn(
-                  'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                  'shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3',
                   activeCategory === 'all'
                     ? 'bg-background text-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground',
@@ -665,7 +734,7 @@ onMounted(() => {
               type="button"
               :class="
                 cn(
-                  'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                  'shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3',
                   activeCategory === 'action'
                     ? 'bg-background text-emerald-700 shadow-xs'
                     : 'text-muted-foreground hover:text-foreground',
@@ -673,13 +742,13 @@ onMounted(() => {
               "
               @click="activeCategory = 'action'"
             >
-              Thao tác & Nhập mã ({{ categoryCounts.action }})
+              Thao tác ({{ categoryCounts.action }})
             </button>
             <button
               type="button"
               :class="
                 cn(
-                  'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                  'shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3',
                   activeCategory === 'navigate'
                     ? 'bg-background text-violet-700 shadow-xs'
                     : 'text-muted-foreground hover:text-foreground',
@@ -687,13 +756,13 @@ onMounted(() => {
               "
               @click="activeCategory = 'navigate'"
             >
-              Chuyển Router ({{ categoryCounts.navigate }})
+              Router ({{ categoryCounts.navigate }})
             </button>
             <button
               type="button"
               :class="
                 cn(
-                  'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                  'shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3',
                   activeCategory === 'query'
                     ? 'bg-background text-sky-700 shadow-xs'
                     : 'text-muted-foreground hover:text-foreground',
@@ -701,7 +770,7 @@ onMounted(() => {
               "
               @click="activeCategory = 'query'"
             >
-              Tra cứu / Tải trang ({{ categoryCounts.query }})
+              Tra cứu ({{ categoryCounts.query }})
             </button>
           </div>
 
@@ -775,8 +844,8 @@ onMounted(() => {
                     )
                   "
                 >
-                  <MapPin class="size-3" />
-                  {{ log.location.source === 'gps' ? 'GPS: ' : 'IP: ' }}{{ log.location.label }}
+                  <MapPin class="size-3 shrink-0" />
+                  {{ log.location.source === 'gps' ? 'GPS: ' : 'IP: ' }}{{ cleanLocationLabel(log.location.label) }}
                 </span>
               </div>
             </div>
@@ -883,14 +952,32 @@ onMounted(() => {
                 <span class="ml-1 text-foreground">
                   {{ log.ip || '—' }}
                   <template v-if="log.location">
-                    · {{ log.location.label }}
+                    · {{ cleanLocationLabel(log.location.label) }}
                     <template v-if="log.location.isp"> ({{ log.location.isp }})</template>
                     <template v-if="log.location.accuracy"> · ±{{ log.location.accuracy }}m</template>
-                    <template v-if="log.location.gpsPermission && log.location.gpsPermission !== 'disabled'">
-                      [Quyền GPS: {{ log.location.gpsPermission }}]
-                    </template>
+                    <span
+                      v-if="log.location.gpsPermission && log.location.gpsPermission !== 'disabled'"
+                      :class="
+                        cn(
+                          'ml-1 inline-flex rounded px-1.5 py-0.5 text-[10px] font-medium',
+                          log.location.gpsPermission === 'granted'
+                            ? 'bg-teal-100 text-teal-800'
+                            : log.location.gpsPermission === 'unavailable' || log.location.gpsPermission === 'timeout' || log.location.gpsPermission === 'denied'
+                              ? 'bg-amber-100 text-amber-900'
+                              : 'bg-slate-100 text-slate-700',
+                        )
+                      "
+                    >
+                      {{ formatGpsStatusVi(log.location.gpsPermission) }}
+                    </span>
                   </template>
                 </span>
+                <p
+                  v-if="log.location?.gpsError"
+                  class="mt-0.5 text-[10px] font-medium text-amber-700"
+                >
+                  Lý do GPS: {{ log.location.gpsError }}
+                </p>
               </div>
               <div v-if="log.userAgent" class="break-all font-mono text-muted-foreground sm:col-span-2">
                 User-Agent: {{ log.userAgent }}
@@ -900,5 +987,6 @@ onMounted(() => {
         </div>
       </CardContent>
     </Card>
+    </div>
   </div>
 </template>
