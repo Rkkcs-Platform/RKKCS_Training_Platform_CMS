@@ -23,6 +23,7 @@ import {
   getMaintenanceStatus,
   setMaintenanceMode,
   setLanguage,
+  setLocationTracking,
 } from '@/services/setting.service'
 import { ChallengeGenerationSettings, defaultSetting } from '@/types/setting'
 
@@ -37,6 +38,8 @@ const isTogglingMaintenance = ref(false)
 
 const selectedLanguage = ref<'vi' | 'en' | 'ja'>('vi')
 const isUpdatingLanguage = ref(false)
+const locationTrackingEnabled = ref(false)
+const isTogglingLocation = ref(false)
 
 const maintenanceUntilLabel = computed(() => {
   if (!maintenanceUntil.value) return null
@@ -170,6 +173,19 @@ const handleUpdateLanguage = async (lang: 'vi' | 'en' | 'ja') => {
   }
 }
 
+const handleToggleLocationTracking = async (checked: boolean) => {
+  isTogglingLocation.value = true
+  try {
+    const result = await setLocationTracking(checked)
+    locationTrackingEnabled.value = Boolean(result.locationTrackingEnabled)
+    showSettingUpdateSuccess()
+  } catch (error) {
+    showSettingUpdateFailed(getErrorMessage(error))
+  } finally {
+    isTogglingLocation.value = false
+  }
+}
+
 onMounted(async () => {
   isLoading.value = true
   try {
@@ -180,6 +196,7 @@ onMounted(async () => {
     setting.value = settingData
     applyMaintenanceResult(maintenanceData)
     selectedLanguage.value = (maintenanceData.language as 'vi' | 'en' | 'ja') || 'vi'
+    locationTrackingEnabled.value = Boolean(maintenanceData.locationTrackingEnabled)
   } catch (error) {
     showSettingUpdateFailed(getErrorMessage(error))
   } finally {
@@ -253,6 +270,41 @@ onMounted(async () => {
               Cập nhật thời gian
             </Button>
           </div>
+        </div>
+      </CardContent>
+    </Card>
+
+    <Card>
+      <CardHeader>
+        <CardTitle>Checking vị trí người dùng (GPS)</CardTitle>
+        <CardDescription>
+          Mặc định hệ thống lấy vị trí âm thầm theo IP (Tỉnh/Thành + Nhà mạng) mà không hỏi quyền. Khi bật mục này, trình duyệt sẽ hỏi quyền GPS của user để lấy tọa độ chính xác.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <p class="text-sm font-medium">
+              {{
+                locationTrackingEnabled
+                  ? 'Đang bật Checking vị trí chính xác (GPS + IP)'
+                  : 'Đang tắt GPS (Chỉ định vị ngầm theo IP)'
+              }}
+            </p>
+            <p class="mt-1 text-xs text-muted-foreground">
+              <template v-if="locationTrackingEnabled">
+                Hiển thị hộp thoại "Xác thực ca vận hành" khi trình duyệt chưa cấp quyền vị trí. Nếu người dùng đã chọn Luôn cho phép, hệ thống tự lấy GPS ngầm mà không bật lại popup.
+              </template>
+              <template v-else>
+                Người dùng không bị bật popup hỏi vị trí. Phiên làm việc vẫn ghi nhận Tỉnh/Thành và Nhà mạng qua IP.
+              </template>
+            </p>
+          </div>
+          <Switch
+            :model-value="locationTrackingEnabled"
+            :disabled="isTogglingLocation || isLoading"
+            @update:model-value="handleToggleLocationTracking"
+          />
         </div>
       </CardContent>
     </Card>

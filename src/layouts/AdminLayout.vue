@@ -22,6 +22,7 @@ const tabs = [
   { label: APP_LABELS.nav.reports, name: 'reports' },
   { label: APP_LABELS.nav.txnCodes, name: 'transaction-codes' },
   { label: APP_LABELS.nav.userHistory, name: 'user-history' },
+  { label: APP_LABELS.nav.userSessions, name: 'user-sessions' },
   { label: APP_LABELS.nav.users, name: 'users' },
   { label: APP_LABELS.nav.shops, name: 'shops' },
   { label: APP_LABELS.nav.setting, name: 'setting' },

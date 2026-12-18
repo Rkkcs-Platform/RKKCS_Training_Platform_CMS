@@ -77,6 +77,11 @@ const router = createRouter({
           component: () => import('@/pages/UserHistoryPage.vue'),
         },
         {
+          path: 'user-sessions',
+          name: 'user-sessions',
+          component: () => import('@/pages/UserSessionsPage.vue'),
+        },
+        {
           path: 'users',
           name: 'users',
           component: () => import('@/pages/UsersPage.vue'),
