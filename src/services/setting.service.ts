@@ -5,6 +5,7 @@ export type MaintenanceStatus = {
   maintenance: boolean;
   language: string;
   until: string | null;
+  locationTrackingEnabled?: boolean;
 };
 
 export async function getSettingChallenge() {
@@ -37,5 +38,13 @@ export async function setMaintenanceMode(
 
 export async function setLanguage(language: 'vi' | 'en' | 'ja') {
     const { data } = await api.patch<{ language: string }>('/admin/settings/language', { language });
+    return data;
+}
+
+export async function setLocationTracking(enabled: boolean) {
+    const { data } = await api.patch<{ locationTrackingEnabled: boolean }>(
+      '/admin/settings/location-tracking',
+      { enabled },
+    );
     return data;
 }

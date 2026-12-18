@@ -85,6 +85,7 @@ export const APP_LABELS = {
     reports: 'Reports',
     txnCodes: 'Txn codes',
     userHistory: 'Lịch sử',
+    userSessions: 'Phiên làm việc',
     users: 'Tạo user',
     shops: 'Shops',
     setting: 'Cài đặt',
