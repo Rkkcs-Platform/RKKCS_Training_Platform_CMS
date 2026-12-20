@@ -952,7 +952,8 @@ onMounted(() => {
                 <span class="ml-1 text-foreground">
                   {{ log.ip || '—' }}
                   <template v-if="log.location">
-                    · {{ cleanLocationLabel(log.location.label) }}
+                    · {{ log.location.source === 'gps' ? 'GPS' : 'IP' }}:
+                    {{ cleanLocationLabel(log.location.label) }}
                     <template v-if="log.location.isp"> ({{ log.location.isp }})</template>
                     <template v-if="log.location.accuracy"> · ±{{ log.location.accuracy }}m</template>
                     <span
